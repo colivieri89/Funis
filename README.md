@@ -3,7 +3,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24040974.svg)](https://doi.org/10.5281/zenodo.24040974)
 [![Tests](https://github.com/colivieri89/Funis/actions/workflows/tests.yml/badge.svg)](https://github.com/colivieri89/Funis/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/colivieri89/Funis)](https://github.com/colivieri89/Funis/releases/latest)
-[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+[![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-blue.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-lightgrey)
 
 Equilibrium and form-finding of spatial compression paths: the analytical Linear Arch Static Analysis (LASA) of continuous spatial compression paths under vertical and horizontal loads. The equations follow C. Olivieri, *Equilibrium and form-finding of spatial compression paths under multidirectional loading through Linear Arch Static Analysis*.
@@ -112,4 +112,4 @@ See `CITATION.cff`. Every release is archived on Zenodo. The DOI [10.5281/zenodo
 
 ## Licence
 
-Funis is released under the MIT License: see `LICENSE`. The installers also contain third-party libraries under their own licences, among them Qt for Python (PySide6, LGPL-3.0), NumPy, SciPy and Matplotlib.
+Funis is released under the GNU General Public License, version 3 (GPL-3.0-only): see `LICENSE`. Versions 1.0.0 and 1.1.0 were released under the MIT License, which still applies to them. The installers also contain third-party libraries under their own licences, among them Qt for Python (PySide6, LGPL-3.0), NumPy, SciPy and Matplotlib.

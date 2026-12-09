@@ -106,7 +106,7 @@ class AboutDialog(QDialog):
             "Analysis</i>.</p>"
             "<p>Units: lengths in m, forces in kN, densities in kN per metre of projected length. "
             "Tension positive, compression S ≤ 0.</p>"
-            "<p>Released under the MIT License. Copyright (c) 2026 Carlo Olivieri.</p>")
+            "<p>Released under the GNU General Public License, version 3. Copyright (c) 2026 Carlo Olivieri.</p>")
         body.setWordWrap(True)
         body.setTextFormat(Qt.RichText)
         lay.addWidget(body)
