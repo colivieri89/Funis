@@ -1,8 +1,8 @@
 {
   "version": "1.1.0",
-  "built": "2026-11-10",
+  "built": "2026-12-09",
   "pdf": "docs/Funis_User_Manual.pdf",
-  "pdf_sha256": "9404938993a2e54b33c8bbadd833e9d0887e1a7aee5d980fe92a6c259c92e511",
+  "pdf_sha256": "31d4839590df888ff0ba727fb53d1565b445b3fe6e2512a309e499809f5a767f",
   "tasks": [
     "Supported path (assessment)",
     "Path without reactions",
