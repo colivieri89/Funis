@@ -106,7 +106,7 @@ class GeometrySection(Section):
                                             self.theta1.value()),
                             ellipse=EllipseSpec(self.ea.value(), self.eb.value(), self.epitch.value(),
                                                 self.emode.key(), self.etheta0.value(), self.etheta1.value()),
-                            points=self.points.rows(), samples=self.samples.value())
+                            points=self.points.rows(self.kind.key() == "points"), samples=self.samples.value())
 
     def from_spec(self, s):
         for w in (self.kind, self.samples, self.radius, self.pitch, self.theta0, self.theta1, self.ea, self.eb,
@@ -240,8 +240,10 @@ class LoadsSection(Section):
         self.lam.setEnabled(h != "none")
 
     def to_spec(self):
-        return LoadSpec(vertical_mode=self.vmode.key(), w=self.w.values(), w_table=self.wtable.rows(),
-                        horizontal_mode=self.hmode.key(), h=self.h.values(), h_table=self.htable.rows(),
+        return LoadSpec(vertical_mode=self.vmode.key(), w=self.w.values(),
+                        w_table=self.wtable.rows(self.vmode.key() == "table"),
+                        horizontal_mode=self.hmode.key(), h=self.h.values(),
+                        h_table=self.htable.rows(self.hmode.key() == "fixed_table"),
                         beta=self.beta.value(), gamma=self.gamma.value(), p1=self.p1.values(),
                         p2=self.p2.values(), multiplier=self.lam.value())
 
@@ -541,7 +543,8 @@ class PlaneLoadsSection(Section):
         self.gamma.setEnabled(h == "proportional")
 
     def apply(self, spec):
-        spec.vertical_mode, spec.w, spec.w_table = self.vmode.key(), self.w.values(), self.wtable.rows()
+        spec.vertical_mode, spec.w = self.vmode.key(), self.w.values()
+        spec.w_table = self.wtable.rows(self.vmode.key() == "table")
         spec.horizontal_mode, spec.h, spec.gamma = self.hmode.key(), self.h.values(), self.gamma.value()
 
     def from_spec(self, s):
@@ -615,7 +618,7 @@ class ArchSection(Section):
 
     def apply(self, spec):
         spec.shape, spec.span, spec.rise, spec.points = self.shape.key(), self.span.value(), self.rise.value(), \
-            self.points.rows()
+            self.points.rows(self.shape.key() == "points")
         spec.thickness, spec.thickness_springing = self.tc.value(), self.ts.value()
         spec.depth, spec.unit_weight = self.depth.value(), self.gamma.value()
 

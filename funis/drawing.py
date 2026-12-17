@@ -139,6 +139,9 @@ class Drawing:
         if not pts:
             return (-1.0, 1.0, -1.0, 1.0)
         p = np.asarray(pts, dtype=float)
+        p = p[np.all(np.isfinite(p), axis=1)]  # an undefined point (a centre of pressure on a joint without
+        if not len(p):                          # normal force) must not make the limits undefined
+            return (-1.0, 1.0, -1.0, 1.0)
         return (float(p[:, 0].min()), float(p[:, 0].max()),
                 float(p[:, 1].min()), float(p[:, 1].max()))
 

@@ -2,7 +2,7 @@
 import numpy as np
 
 from . import diagrams
-from .analysis import InputError, Result, Table, _balance_table, _f, _g, _local, _spatial, global_balance
+from .analysis import InputError, Result, Table, _balance_table, _f, _first, _g, _local, _spatial, global_balance
 from .core import arch as A
 from .core import loads as L
 from .core.grid import cumulative, node_index
@@ -89,6 +89,8 @@ def run_plane_funicular(project):
     res.messages += msgs
     n = int(min(max(int(fs.samples), 101), 20001))
     extra = [float(fs.through[0])] if fs.selection == "point" else []
+    if extra and not (0 < extra[0] < Lspan):  # before the grid, which places the point among its samples
+        raise InputError("The point of the line must lie between the supports (0 < x_c < %g m)" % Lspan)
     s, idx = plane_grid(Lspan, n, [a for a, _ in acts], extra)
     w = _vertical_law(fs)
     hmode = fs.horizontal_mode
@@ -118,8 +120,6 @@ def run_plane_funicular(project):
         sel = "thrust H_A = %s and the second support" % _g(fs.thrust, "kN")
     elif fs.selection == "point":
         xc, zc = float(fs.through[0]), float(fs.through[1])
-        if not (0 < xc < Lspan):
-            raise InputError("The point of the line must lie between the supports (0 < x_c < %g m)" % Lspan)
         C = problem.through_point(idx[0], zc)
         sel = "through (%g, %g) m and the second support" % (xc, zc)
     else:
@@ -147,10 +147,10 @@ def run_plane_funicular(project):
     # closed forms
     closed, name = None, None
     if not acts and _constant(fs.w) and fs.vertical_mode != "table":
-        w0 = float(fs.w[0])
+        w0 = _first(fs.w)
         h_const = hmode == "none" or (hmode == "density" and _constant(fs.h)) or hmode == "proportional"
         if h_const and w0 != 0:
-            h0 = 0.0 if hmode == "none" else (float(fs.h[0]) if hmode == "density" else float(fs.gamma) * w0)
+            h0 = 0.0 if hmode == "none" else (_first(fs.h) if hmode == "density" else float(fs.gamma) * w0)
             if fs.vertical_mode == "density":
                 if abs(h0) < 1e-15:
                     closed, name = parabola(s, F[0], -w0), "parabola, constant load per metre of x"
@@ -271,6 +271,12 @@ def run_arch(project):
     a = project.arch
     if a.shape not in A.SHAPES:
         raise InputError("Unknown shape %s" % a.shape)
+    if float(a.depth) <= 0:
+        raise InputError("The depth b must be positive")
+    for value, name in ((a.unit_weight, "unit weight of the arch"), (a.fill_weight, "unit weight of the fill"),
+                        (a.surcharge, "surcharge"), (a.friction, "friction coefficient"), (a.lam, "multiplier λ")):
+        if float(value) < 0:
+            raise InputError("The %s must not be negative" % name)
     geo = _arch_geometry(a)
     xs = np.r_[geo.intrados[:, 0], geo.extrados[:, 0]]
     acts, msgs = plane_actions(project.plane_points, float(geo.extrados[:, 0].min()),
@@ -285,6 +291,9 @@ def run_arch(project):
     n = geo.n
     Wring = -float(np.sum(ld.ring[:, 1]))
     Wfill = -float(np.sum(ld.fill[:, 1]))
+    if Wring <= 0 and Wfill <= 0 and not acts:
+        raise InputError("The arch carries no load: give the unit weight of the arch, a fill, a surcharge or a "
+                         "point load")
     res.summary += [("Arch", _describe_arch(a, geo)),
                     ("Joints", "%d %s, %d slices" % (n + 1, "joints normal to the centre line"
                                                      if geo.joints == "normal" else "joints: the springings and "
@@ -307,14 +316,20 @@ def run_arch(project):
     feasible = prob.feasible()
     lines = {}
     if feasible:
-        lines["min"] = prob.state(prob.thrust("min"))
-        lines["max"] = prob.state(prob.thrust("max"))
         for key, label in (("min", "Minimum thrust"), ("max", "Maximum thrust")):
-            st = lines[key]
+            try:
+                st = prob.state(prob.thrust(key))
+            except ValueError:
+                # A flat or shallow arch contains a straight line between the springings: any thrust above
+                # the minimum then has a line within the arch.
+                res.summary.append(("%s H_A" % label, "unbounded"))
+                res.messages.append("The %s thrust is unbounded: a straight line between the springings lies "
+                                    "within the arch, as in a flat or shallow arch." % label.split()[0].lower())
+                continue
+            lines[key] = st
             res.summary.append(("%s H_A" % label, "%s, H_B = %s; touches %s" % (
                 _g(st["H"][0], "kN"), _g(st["H"][-1], "kN"), _hinge_text(geo, prob.hinges(st)) or "no face")))
-        res.data["H_min"] = float(lines["min"]["H"][0])
-        res.data["H_max"] = float(lines["max"]["H"][0])
+            res.data["H_%s" % key] = float(st["H"][0])
     else:
         res.messages.append("No thrust line lies within the arch under these loads: by the safe theorem the "
                             "arch is not shown to be safe, and the geometric safety factor is below 1.")
@@ -355,11 +370,14 @@ def run_arch(project):
         Pv = None
     if Pv is not None:
         pc = A.ThrustProblem(geo, Pd, Qd, Pv, Qv, friction=mu_f)
-        y = pc.collapse(cap=1e4)
-        if y is None:
-            res.summary.append(("Collapse multiplier", "no collapse for %s up to 10⁴" % what))
-        elif not pc.feasible(0.0):
+        cap = 1e4
+        y = pc.collapse(cap=cap)
+        # An infeasible programme also returns None, so feasibility without the variable loads is tested
+        # first. A multiplier stopped by the bound is no collapse.
+        if not pc.feasible(0.0):
             res.summary.append(("Collapse multiplier", "none: the arch holds no line even without the variable loads"))
+        elif y is None or y[3] >= cap * (1.0 - 1e-9):
+            res.summary.append(("Collapse multiplier", "no collapse for %s up to 10⁴" % what))
         else:
             st = pc.state(y)
             hinges = pc.hinges(st)

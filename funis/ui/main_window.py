@@ -164,6 +164,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("%s%s – %s" % (name, "*" if self.dirty else "", __app_name__))
 
     def load_project(self, project, path=None, run=True):
+        self.result = None
         self.panel.from_project(project)
         self.path = path
         self.dirty = False
@@ -207,8 +208,18 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, __app_name__, "The file could not be read:\n%s" % exc)
             return
+        try:
+            previous = self.panel.to_project()
+        except ValueError:
+            previous = None
+        try:
+            self.load_project(project, path)
+        except Exception as exc:
+            if previous is not None:
+                self.panel.from_project(previous)
+            QMessageBox.critical(self, __app_name__, "The file could not be loaded:\n%s" % exc)
+            return
         self._remember(path)
-        self.load_project(project, path)
 
     def save_project(self):
         if self.path is None:
@@ -230,9 +241,13 @@ class MainWindow(QMainWindow):
             return False
         if not path.endswith(project_file.EXTENSION):
             path += project_file.EXTENSION
-        self.path = path
+        previous, self.path = self.path, path
+        if not self.save_project():
+            self.path = previous
+            self._update_title()
+            return False
         self._remember(path)
-        return self.save_project()
+        return True
 
     # ------------------------------------------------------------ analysis
     def run(self):
@@ -240,6 +255,7 @@ class MainWindow(QMainWindow):
         try:
             project = self.panel.to_project()
         except ValueError as exc:
+            self.result = None
             self.results.show_error("Input error: %s" % exc)
             self.status.setText("Input error")
             return
@@ -255,7 +271,14 @@ class MainWindow(QMainWindow):
             self.results.show_error("Unexpected error: %s\n%s" % (exc, traceback.format_exc()), project)
             self.status.setText("Unexpected error")
             return
-        self.results.show_result(self.result)
+        try:
+            self.results.show_result(self.result)
+        except Exception as exc:
+            self.result = None
+            self.results.show_error("Unexpected error in the drawings: %s\n%s" % (exc, traceback.format_exc()),
+                                    project)
+            self.status.setText("Unexpected error")
+            return
         n = len(self.result.messages)
         self.status.setText("%s solved%s" % (project.task_label, ", %d warning%s" % (n, "s" if n > 1 else "") if n else ""))
 

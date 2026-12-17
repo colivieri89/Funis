@@ -128,6 +128,12 @@ def _constant(coeffs):
     return all(abs(float(v)) < 1e-15 for v in list(coeffs)[1:])
 
 
+def _first(coeffs):
+    """Constant term of a coefficient list, 0 for an empty list (as in loads.polynomial)."""
+    c = list(coeffs)
+    return float(c[0]) if c else 0.0
+
+
 def build_loads(spec, s, J=None, vertical=True):
     """Vertical loads, horizontal loads at multiplier 1 and the profile of a directional load."""
     s = np.asarray(s, dtype=float)
@@ -155,7 +161,7 @@ def build_loads(spec, s, J=None, vertical=True):
         if mode == "fixed":
             profile = _poly(spec.h)(s)
             const = _constant(spec.h)
-            unit = ("h [kN/m]", float(spec.h[0])) if const and abs(spec.h[0]) > 0 else ("λ", 1.0)
+            unit = ("h [kN/m]", _first(spec.h)) if const and abs(_first(spec.h)) > 0 else ("λ", 1.0)
         elif mode == "fixed_table":
             profile = L.table(spec.h_table)(s)
             unit = ("λ", 1.0)
@@ -265,20 +271,20 @@ def _exact_circle(project, ld, eta, lam):
     g, lo, sp = project.geometry, project.loads, project.support
     if g.kind != "helix" or g.helix.pitch >= 0 or project.point_actions or sp.wall != "right":
         return None
-    if lo.vertical_mode != "density" or not _constant(lo.w) or lo.w[0] <= 0:
+    if lo.vertical_mode != "density" or not _constant(lo.w) or _first(lo.w) <= 0:
         return None
     if lo.horizontal_mode == "none":
         h, beta = 0.0, 0.0
     elif lo.horizontal_mode == "fixed" and _constant(lo.h):
-        h, beta = lam * float(lo.h[0]), np.radians(lo.beta)
+        h, beta = lam * _first(lo.h), np.radians(lo.beta)
     elif lo.horizontal_mode == "pseudo":
-        h, beta = lam * float(lo.gamma) * float(lo.w[0]), np.radians(lo.beta)
+        h, beta = lam * float(lo.gamma) * _first(lo.w), np.radians(lo.beta)
     else:
         return None
     th0 = np.radians(g.helix.theta_start)
     b = beta - th0
     return dict(hx=h * np.cos(b), hy=h * np.sin(b), radius=g.helix.radius,
-                grade=g.helix.pitch / g.helix.radius, weight=float(lo.w[0]), eta=eta,
+                grade=g.helix.pitch / g.helix.radius, weight=_first(lo.w), eta=eta,
                 theta_end=np.radians(g.helix.theta_end - g.helix.theta_start), beta=b, h=h)
 
 
@@ -472,8 +478,9 @@ def _contact_drawings(res, project, path, problem, ld, x, xlabel, ticks, margin,
     crit = np.array(crit)
     beta = ld["beta"]
     if np.all(np.isnan(crit)):
-        res.messages.append("At T = %g kN no horizontal load is admissible: the vertical loads alone already "
-                            "leave the contact cone (T_min = %s)." % (T, _g(T0, "kN")))
+        res.messages.append("At T = %g kN the vertical loads alone already leave the contact cone (T_min = %s): "
+                            "zero horizontal load is not admissible, and the domain of the admissible horizontal "
+                            "loads, measured along rays from zero load, is empty." % (T, _g(T0, "kN")))
     else:
         crit = np.nan_to_num(crit, nan=0.0)
         pts = crit[:, None] * np.column_stack((np.cos(betas), np.sin(betas)))
@@ -487,7 +494,8 @@ def _contact_drawings(res, project, path, problem, ld, x, xlabel, ticks, margin,
             hc = critical_horizontal_circle(0.0 - np.radians(project.geometry.helix.theta_start) + beta, T,
                                             radius=ex["radius"], grade=ex["grade"], weight=ex["weight"],
                                             eta=ex["eta"], theta_end=ex["theta_end"])
-            res.data["critical_exact"] = hc
+            # In the same unit as the numeric threshold: kN/m, or γ for the pseudo-static action (h = γ w).
+            res.data["critical_exact"] = hc / ex["weight"] if project.loads.horizontal_mode == "pseudo" else hc
         res.drawings["domain"] = d
         k0 = int(np.argmin(np.abs(betas - np.arctan2(np.sin(beta), np.cos(beta)))))
         res.data["critical"] = float(crit[k0])
@@ -521,6 +529,9 @@ def run_reaction_free(project):
         res.messages += msgs
     else:
         path, acts = build_path(project.geometry), []
+        if project.point_actions:
+            res.messages.append("The point actions are not used in this mode, which finds the distributed loads "
+                                "from the geometry.")
     nodes = [a for a, _ in acts]
     x, xlabel, ticks = abscissa(project, path.s, path.theta)
     res.summary += [("Geometry", describe_geometry(project.geometry)),

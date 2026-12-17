@@ -56,11 +56,14 @@ class MultiCanvas(QWidget):
     def set_drawings(self, drawings):
         """drawings: list of (key, Drawing)."""
         self.drawings = list(drawings)
+        chosen = self.selector.currentData()
         self.selector.blockSignals(True)
         self.selector.clear()
         self.selector.addItem("All diagrams", None)
         for key, d in self.drawings:
             self.selector.addItem(d.name, key)
+        idx = self.selector.findData(chosen) if chosen is not None else -1
+        self.selector.setCurrentIndex(max(idx, 0))  # keep the chosen diagram from one run to the next
         self.selector.blockSignals(False)
         self._redraw()
 
@@ -260,5 +263,12 @@ class ResultsView(QTabWidget):
             self.setCurrentIndex(1)
 
     def show_error(self, text, project=None):
+        """The error in the summary, and no result of an earlier run in the other tabs."""
+        self.result = None
         self.summary.show_error(text, project)
+        for canvas in (self.views, self.graphs, self.contact):
+            canvas.set_drawings([])
+        self.spatial.show_spatial(None)
+        self.tables.tabs.clear()
+        self._set_enabled(False, False, False)
         self.setCurrentIndex(0)

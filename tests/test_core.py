@@ -99,6 +99,22 @@ def test_stationary_elevation_is_rejected():
     p = geometry.helix(2.0, 0.0, 0.0, np.pi, 201)
     with pytest.raises(ValueError):
         supported(p, loads(p), 1.0)
+    # f_s changes sign between two samples without vanishing at either
+    p = geometry.spline_path([[0, 0, 0], [2, 0, -1], [4, 0, -1.5], [6, 0, -1], [8, 0, 0]], 2001)
+    assert np.min(np.abs(p.fs)) > 1e-9
+    with pytest.raises(ValueError, match="stationary elevation"):
+        supported(p, loads(p), 1.0)
+
+
+def test_plan_reversal_between_samples_is_rejected():
+    with pytest.raises(ValueError, match="reverses"):
+        geometry.spline_path([[0, 0, 0], [1, 0, -1], [0.5, 0, -2]], 1001)
+
+
+def test_fixed_plane_rejects_a_sign_change_of_t_dot_m():
+    p = geometry.spline_path([[0, 0, 0], [2, 1, -0.5], [3, 3, -1.2], [1, 4, -2]], 2001)
+    with pytest.raises(ValueError, match="parallel to the load plane"):
+        fixed_plane(p, -3.0, 30.0)
 
 
 # ------------------------------------------------------------------ contact
@@ -124,6 +140,17 @@ def test_minimum_preload_and_thresholds():
     assert p.theta[prob.location(r["governing_hi"])] == pytest.approx(1.64274, abs=2e-3)
     _, theta, _ = minimum_preload_circle(2.27890, 0, 2, -0.5, 1, 0.6, 2 * np.pi, details=True)
     assert theta == pytest.approx(1.64274, abs=1e-4)
+
+
+def test_no_load_ray_threshold_below_the_minimum_preload():
+    """Below T_min zero horizontal load is not admissible: no threshold along a ray from zero load."""
+    p = circle()
+    n = len(p.s)
+    prob = ContactProblem(p, loads(p, 0.0), np.column_stack((np.ones(n), np.zeros(n), np.zeros(n))), [], 0.6)
+    profile = np.ones(n)
+    assert prob.critical_load(8.0, profile, 0.0) == pytest.approx(2.27890, abs=1e-4)
+    for beta in np.linspace(-np.pi, np.pi, 13):
+        assert prob.critical_load(5.0, profile, beta) is None
 
 
 @pytest.mark.parametrize("beta,expected", [(0.0, 5.67), (np.pi / 2, 5.00), (np.pi, 7.67),

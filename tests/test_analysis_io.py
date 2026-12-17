@@ -103,6 +103,40 @@ def test_input_errors_are_reported():
         analysis.run(p)
 
 
+def test_empty_coefficient_lists_and_unused_point_actions():
+    p = Project()
+    p.loads.w = []
+    p.loads.horizontal_mode = "fixed"
+    p.loads.h = []
+    res = analysis.run(p)  # an empty list is the zero polynomial, not an IndexError
+    assert res.summary and not res.messages
+    p = EXAMPLES["Without reactions: Fig. 9, exceptional helical arc"]()
+    assert p.reaction_free.mode == "fixed_plane"
+    p.point_actions = EXAMPLES["Supported: Section 5.4, point force on the helix"]().point_actions
+    assert any("not used" in m for m in analysis.run(p).messages)
+
+
+def test_project_file_with_wrong_values_falls_back_to_defaults():
+    d = Project().to_dict()
+    q = Project.from_dict({"task": "zzz", "loads": {"w": None, "h": ["a", 1]},
+                           "geometry": {"helix": {"radius": "3"}, "samples": 50.0},
+                           "point_actions": [[1, 2], {"s": 2.0}], "plane_points": "x", "arch": {"fill": 1}})
+    assert q.task == "supported" and q.loads.w == d["loads"]["w"] and q.loads.h == d["loads"]["h"]
+    assert q.geometry.helix.radius == d["geometry"]["helix"]["radius"] and q.geometry.samples == 50
+    assert [a.s for a in q.point_actions] == [2.0] and q.plane_points == [] and q.arch.fill is False
+    for name, fn in EXAMPLES.items():
+        p = fn()
+        assert Project.from_dict(p.to_dict()).to_dict() == p.to_dict(), name
+
+
+def test_supported_load_domain_below_the_minimum_preload():
+    p = EXAMPLES["Supported: Figs. 12 and 13, circular benchmark with contact"]()
+    p.support.preload = 5.0
+    res = analysis.run(p)
+    assert "domain" not in res.drawings and "critical" not in res.data
+    assert any("zero horizontal load is not admissible" in m for m in res.messages)
+
+
 def test_point_action_outside_the_path_is_reported():
     p = EXAMPLES["Supported: Section 5.4, point force on the helix"]()
     p.point_actions[0].s = 100.0

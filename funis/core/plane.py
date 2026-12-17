@@ -47,11 +47,21 @@ def plane_grid(length, n, nodes=(), extra=()):
         if abs(s[i] - v) <= 1e-12 * max(length, 1.0):
             idx.append(i)
             continue
-        bounds = set()
+        # Never move a piece end: that would undo the repeated abscissa of a node and lose its point force.
+        # The nearest interior sample on the side of v is one step away inside the same piece, or two
+        # steps away when v lies beyond the node, in the next or previous piece.
+        starts, ends = set(), set()
         for i0, i1 in pieces(s):
-            bounds.update((i0, i1 - 1))
-        if i in bounds:
-            i = i + 1 if v > s[i] else i - 1
+            starts.add(i0)
+            ends.add(i1 - 1)
+        if i in ends and v > s[i]:
+            i = i + 2 if i + 1 in starts else i + 1
+        elif i in starts and v < s[i]:
+            i = i - 2 if i - 1 in ends else i - 1
+        elif i in ends:
+            i = i - 1
+        elif i in starts:
+            i = i + 1
         s[i] = v
         idx.append(i)
     return s, idx

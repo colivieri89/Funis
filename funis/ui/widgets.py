@@ -1,16 +1,29 @@
 """Reusable input widgets."""
+import math
+
 from PySide6.QtCore import QLocale, Qt, Signal
+from PySide6.QtGui import QValidator
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFormLayout,
                                QHBoxLayout, QHeaderView, QLabel, QPushButton, QSpinBox,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 
+def _number_locale():
+    """The C locale without group separators: '1,5' must never be read as 15."""
+    loc = QLocale.c()
+    loc.setNumberOptions(QLocale.RejectGroupSeparator | QLocale.OmitGroupSeparator)
+    return loc
+
+
 class Spin(QDoubleSpinBox):
-    """Spin box that shows up to `decimals` digits without trailing zeros."""
+    """Spin box that shows up to `decimals` digits without trailing zeros.
+
+    A decimal comma is read as a decimal point, as in the tables.
+    """
 
     def __init__(self, value=0.0, lo=-1e9, hi=1e9, step=0.1, decimals=6, suffix="", parent=None):
         super().__init__(parent)
-        self.setLocale(QLocale.c())
+        self.setLocale(_number_locale())
         self.setRange(lo, hi)
         self.setDecimals(max(decimals, 6))
         self.setSingleStep(step)
@@ -25,16 +38,27 @@ class Spin(QDoubleSpinBox):
         text = ("%.*f" % (self.decimals(), value)).rstrip("0").rstrip(".")
         return text if text not in ("", "-") else "0"
 
+    def validate(self, text, pos):
+        return super().validate(text.replace(",", "."), pos)
+
+    def valueFromText(self, text):
+        return super().valueFromText(text.replace(",", "."))
+
 
 class IntSpin(QSpinBox):
     def __init__(self, value=1, lo=1, hi=100000, parent=None):
         super().__init__(parent)
-        self.setLocale(QLocale.c())
+        self.setLocale(_number_locale())
         self.setRange(lo, hi)
         self.setValue(value)
         self.setKeyboardTracking(False)
         self.setAlignment(Qt.AlignRight)
         self.setMinimumWidth(96)
+
+    def validate(self, text, pos):
+        if "," in text or "." in text:  # a whole number: '1,000' or '2,5' must not become 1000 or 25
+            return QValidator.Invalid, text, pos
+        return super().validate(text, pos)
 
 
 class Combo(QComboBox):
@@ -49,20 +73,25 @@ class Combo(QComboBox):
         return self.currentData()
 
     def set_key(self, key):
+        """Select the item of the key, or the first item for an unknown key (a file must not leave the
+        previous choice in place)."""
         idx = self.findData(key)
-        if idx >= 0:
-            self.setCurrentIndex(idx)
+        self.setCurrentIndex(idx if idx >= 0 else 0)
 
 
 class ArrayTable(QWidget):
-    """Table of numbers with row tools, read as a list of rows."""
+    """Table of numbers with row tools, read as a list of rows.
+
+    A table that starts empty (point loads, point actions) may be emptied again, the others keep a row.
+    """
 
     changed = Signal()
 
     def __init__(self, columns, rows=0, row_label="row", first_index=0, fixed_rows=False,
-                 decimals=4, parent=None, help_text=""):
+                 decimals=4, parent=None, help_text="", min_rows=None):
         super().__init__(parent)
         self.columns = list(columns)
+        self.min_rows = (0 if rows == 0 else 1) if min_rows is None else int(min_rows)
         self.first_index = first_index
         self.row_label = row_label
         self.decimals = decimals
@@ -127,7 +156,9 @@ class ArrayTable(QWidget):
         it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
         return it
 
-    def rows(self):
+    def rows(self, strict=True):
+        """Rows as lists of floats. With strict False (a table the chosen option does not use) a cell
+        that is not a number reads as 0 instead of stopping the run."""
         out = []
         for r in range(self.table.rowCount()):
             row = []
@@ -135,10 +166,15 @@ class ArrayTable(QWidget):
                 it = self.table.item(r, c)
                 text = it.text().strip().replace(",", ".") if it is not None else ""
                 try:
-                    row.append(float(text) if text else 0.0)
+                    value = float(text) if text else 0.0
                 except ValueError:
+                    value = None
+                if (value is None or not math.isfinite(value)) and not strict:
+                    value = 0.0
+                elif value is None or not math.isfinite(value):
                     raise ValueError("Row %d, column %s: '%s' is not a number"
                                      % (r + self.first_index, self.columns[c], text))
+                row.append(value)
             out.append(row)
         return out
 
@@ -167,7 +203,7 @@ class ArrayTable(QWidget):
             sel = [self.table.rowCount() - 1]
         rows = self.rows()
         for r in sel:
-            if 0 <= r < len(rows) and len(rows) > 1:
+            if 0 <= r < len(rows) and len(rows) > self.min_rows:
                 rows.pop(r)
         self.set_rows(rows)
         self.changed.emit()

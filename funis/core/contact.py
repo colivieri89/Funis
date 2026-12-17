@@ -178,11 +178,17 @@ class ContactProblem:
         return self._dir[1], self._dir[2]
 
     def critical_load(self, T, profile, beta, lam_cap=np.inf):
-        """Largest multiplier of profile(s) d(beta) admissible at the preload T (0 if none)."""
+        """Largest multiplier of profile(s) d(beta) along a load ray from zero at the preload T.
+
+        None when no multiplier is admissible or zero load itself is not (the vertical loads alone leave
+        the cone): the admissible multipliers then do not start at zero, and no ray threshold exists.
+        """
         cx, cy = self._directional(profile)
         c = np.cos(beta) * cx + np.sin(beta) * cy
         r = interval(self.a + T * self.b, c, lower=0.0, upper=lam_cap)
-        return None if r is None else r[1]
+        if r is None or r[0] > 1e-12 * max(abs(r[1]), 1.0):
+            return None
+        return r[1]
 
     def minimum_preload(self, lam, profile=None, beta=None):
         """Least admissible preload at the multiplier lam (None if no preload is admissible)."""

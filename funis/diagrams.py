@@ -403,6 +403,8 @@ def funicular_view(x, z, title="Plane funicular", p=None, arrow_at=(), ds=1.0, p
                offset=tuple(-gap * _unit(g)), size=9)
     for X, R, name in reactions:
         r = np.asarray(R, dtype=float) * fs
+        if not (np.all(np.isfinite(X)) and np.all(np.isfinite(r))):
+            continue  # no point of application, e.g. a line with no centre of pressure on a springing
         if np.linalg.norm(r) > 1e-9 * span:
             d.arrow(np.asarray(X) - r, X, role="reaction", width=1.5, layer="reactions")
             d.text(np.asarray(X) - r, name, role="reaction", offset=tuple(-gap * _unit(r)), size=9)
@@ -473,6 +475,8 @@ def arch_view(geo, title, lines=(), fill_polygon=None, hinges=(), point_loads=()
         d.text(np.asarray(X) - g, "G" + sub(j + 1), role=role, offset=tuple(-gap * _unit(g)), size=9)
     for X, R, name in reactions:
         r = np.asarray(R, dtype=float) * fs
+        if not (np.all(np.isfinite(X)) and np.all(np.isfinite(r))):
+            continue  # no point of application, e.g. a line with no centre of pressure on a springing
         if np.linalg.norm(r) > 1e-9 * span:
             d.arrow(np.asarray(X) - r, X, role="reaction", width=1.5, layer="reactions")
             d.text(np.asarray(X) - r, name, role="reaction", offset=tuple(-gap * _unit(r)), size=9)

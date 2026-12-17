@@ -122,7 +122,11 @@ def spline_path(points, n=1001, nodes=()):
     fine = np.linspace(0.0, w[-1], max(20 * int(n), 4001))
     d1 = spline(fine, 1)
     speed = np.linalg.norm(d1[:, :2], axis=1)
-    if np.min(speed) < 1e-6 * max(np.max(speed), EPS):
+    # A reversal can fall between two samples, where the speed is small but not zero: the plan tangents
+    # of consecutive samples then point in opposite directions.
+    tang = d1[:, :2] / np.maximum(speed, EPS)[:, None]
+    if (np.min(speed) < 1e-6 * max(np.max(speed), EPS)
+            or np.any(np.sum(tang[:-1] * tang[1:], axis=1) <= 0.0)):
         raise ValueError("The plan of the path stops or reverses: the projected length is not regular")
     s_fine = cumulative_simpson(speed, x=fine, initial=0)
     s = piecewise_grid(float(s_fine[-1]), n, nodes)

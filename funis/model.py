@@ -7,6 +7,7 @@ along e1 in place of s, and their point loads are rows (x, G1, G3) in
 plane_points.
 """
 import dataclasses
+import math
 from dataclasses import dataclass, field, fields, is_dataclass
 from typing import List
 
@@ -200,8 +201,37 @@ class Project:
         return TASKS.get(self.task, self.task)
 
 
+def _number(value, kind):
+    """value as a finite float or int, or None (booleans and text are not numbers)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not math.isfinite(value):
+        return None
+    return int(value) if kind is int else float(value)
+
+
+def _coerce(ftype, value, default):
+    """value in the type of the field, or the default when it does not fit (a hand-edited file)."""
+    if value is None:
+        return default
+    if ftype is bool:
+        return value if isinstance(value, bool) else default
+    if ftype in (int, float):
+        v = _number(value, ftype)
+        return default if v is None else v
+    if ftype is str:
+        return value if isinstance(value, str) else default
+    args = getattr(ftype, "__args__", None)
+    if getattr(ftype, "__origin__", None) is list and args:
+        if not isinstance(value, list):
+            return default
+        out = [_coerce(args[0], v, None) for v in value]
+        return default if any(v is None for v in out) else out
+    return value
+
+
 def _build(cls, data):
-    """Instance of a dataclass from a dict, ignoring unknown keys."""
+    """Instance of a dataclass from a dict, ignoring unknown keys and values of the wrong type."""
     if not isinstance(data, dict):
         return cls()
     kwargs = {}
@@ -212,7 +242,11 @@ def _build(cls, data):
         if is_dataclass(f.type) and isinstance(f.type, type):
             kwargs[f.name] = _build(f.type, value)
         elif f.name == "point_actions":
-            kwargs[f.name] = [_build(PointAction, v) for v in value]
+            kwargs[f.name] = [_build(PointAction, v) for v in value if isinstance(v, dict)] \
+                if isinstance(value, list) else []
         else:
-            kwargs[f.name] = value
+            default = f.default if f.default is not dataclasses.MISSING else f.default_factory()
+            kwargs[f.name] = _coerce(f.type, value, default)
+    if cls is Project and kwargs.get("task", "supported") not in TASKS:
+        kwargs["task"] = "supported"
     return cls(**kwargs)

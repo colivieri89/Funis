@@ -37,7 +37,7 @@ def supported(path, p, C3, actions=(), wall="right"):
     if p.shape != (len(s), 3):
         raise ValueError("The densities need one row per abscissa of the path")
     fs = path.fs
-    if np.any(np.abs(fs) < 1e-9):
+    if np.any(np.abs(fs) < 1e-9) or np.any(fs[:-1] * fs[1:] < 0.0):
         raise ValueError("The path has a stationary elevation: vertical balance does not fix the "
                          "thrust there (f_s = 0)")
     P3 = cumulative(p[:, 2], s)

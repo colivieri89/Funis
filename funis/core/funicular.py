@@ -68,7 +68,7 @@ def fixed_plane(path, B, beta_deg):
     m = np.cross(E3, d)
     tm = np.sum(path.t * m, axis=1)
     nm = np.sum(path.n * m, axis=1)
-    if np.min(np.abs(tm)) < 1e-6:
+    if np.min(np.abs(tm)) < 1e-6 or np.any(tm[:-1] * tm[1:] < 0.0):
         raise ValueError("The path turns parallel to the load plane (t . m = 0): the conserved "
                          "component cannot be carried there. Shorten the path.")
     S = float(B) / tm

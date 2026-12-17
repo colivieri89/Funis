@@ -255,6 +255,58 @@ def test_arch_input_errors():
     p.plane_points = [[30.0, 0.0, -10.0]]
     res = analysis.run(p)
     assert any("ignored" in m for m in res.messages)
+    p = Project(task="arch")
+    p.arch.unit_weight = 0.0
+    with pytest.raises(analysis.InputError, match="no load"):
+        analysis.run(p)
+    p = Project(task="arch")
+    p.arch.friction = -0.1
+    with pytest.raises(analysis.InputError, match="negative"):
+        analysis.run(p)
+
+
+def test_through_point_next_to_a_point_load_keeps_the_load():
+    """A point of the line half a grid step from the node of a point load must not undo the repeated node."""
+    ref = None
+    for xc in (5.0, 4.999, 5.0000001, 5.001, 5.002, 5.004):
+        p = Project(task="plane_funicular")
+        p.funicular.selection = "point"
+        p.funicular.through = [xc, 3.0]
+        p.plane_points = [[5.0, 0.0, -3.0]]
+        res = analysis.run(p)
+        F0 = np.asarray(res.data["F"])[0]
+        ref = F0 if ref is None else ref
+        assert np.allclose(F0, ref, atol=2e-3), (xc, F0, ref)
+    for v in (4.999, 5.001, 5.0025, 5.0049):
+        s, idx = P.plane_grid(L, 2001, [5.0], [v])
+        assert np.sum(np.diff(s) == 0) == 1 and np.all(np.diff(s) >= 0) and s[idx[0]] == v
+
+
+def test_collapse_messages_of_an_unsafe_and_of_a_strong_arch():
+    p = Project(task="arch")
+    p.arch.thickness = p.arch.thickness_springing = 0.05
+    p.arch.variable = "horizontal"
+    res = analysis.run(p)
+    assert "collapse" not in res.data
+    assert "holds no line" in dict(res.summary)["Collapse multiplier"]
+    p = Project(task="arch")
+    p.arch.thickness = p.arch.thickness_springing = 1.5
+    p.arch.variable = "points"
+    p.plane_points = [[5.0, 0.0, -1e-3]]
+    res = analysis.run(p)
+    assert "collapse" not in res.data
+    assert "no collapse" in dict(res.summary)["Collapse multiplier"]
+
+
+def test_flat_arch_has_an_unbounded_maximum_thrust():
+    p = Project(task="arch")
+    p.arch.rise = 0.2
+    p.arch.thickness = p.arch.thickness_springing = 0.5
+    p.arch.line = "max"
+    res = analysis.run(p)
+    assert res.data["H_min"] > 0 and "H_max" not in res.data
+    assert dict(res.summary)["Maximum thrust H_A"] == "unbounded"
+    assert any("unbounded" in m for m in res.messages)
 
 
 def test_unsafe_arch_has_a_factor_below_one():
